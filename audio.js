@@ -54,21 +54,47 @@ export function bell() {
   return (bellCache = out);
 }
 
+// One second of digital silence as a WAV data URL (8 kHz, 16-bit mono).
+function silentWav() {
+  const n = 8000, b = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, str) => [...str].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true);
+  b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 16000, true);
+  b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+  let s = ''; const u = new Uint8Array(b.buffer); for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+  return 'data:audio/wav;base64,' + btoa(s);
+}
+
 // ---------- Live playback ----------
 // All clips are scheduled on the AudioContext timeline up front, so the
 // session keeps going even when the page's timers are throttled.
 export class Player {
   constructor(data, plan, onEnd) {
     this.data = data; this.plan = plan; this.onEnd = onEnd;
-    this.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR, latencyHint: 'playback' });
+    // Borna's recording of the live app (2026-12-17) clicked every ~0.7 s, also during the
+    // synthesized bell, so the clicks came from the playback path, not the clips. The old path was
+    // a forced 24 kHz context (an extra resampler) feeding a MediaStream into an <audio> element (a
+    // second clock). Now the context runs at the device's own rate and plays straight to the
+    // speakers; clips stay 24 kHz buffers and Web Audio upsamples them.
+    // ?route=stream brings the old path back for comparison.
+    this.stream = new URLSearchParams(location.search).get('route') === 'stream';
+    const opts = this.stream ? { sampleRate: SR, latencyHint: 'playback' } : { latencyHint: 'playback' };
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)(opts);
     this.sources = [];
     this.timeline = [];  // {at, end, ev}
     this.finished = false;
-    // Route through a MediaStream into an <audio> element so Android treats it as media playback.
-    this.dest = this.ctx.createMediaStreamDestination();
-    this.el = new Audio();
-    this.el.srcObject = this.dest.stream;
-    this.out = this.dest;
+    if (this.stream) {
+      this.dest = this.ctx.createMediaStreamDestination();
+      this.el = new Audio();
+      this.el.srcObject = this.dest.stream;
+      this.out = this.dest;
+    } else {
+      // Sound goes straight to the speakers. A silent looping <audio> keeps the page a media
+      // session (lock-screen controls, Android treating it as playback).
+      this.out = this.ctx.destination;
+      this.el = new Audio(silentWav());
+      this.el.loop = true;
+    }
   }
 
   buffer(f32) {
@@ -88,7 +114,7 @@ export class Player {
 
   async start() {
     await this.ctx.resume();
-    try { await this.el.play(); } catch (e) { this.out = this.ctx.destination; }
+    try { await this.el.play(); } catch (e) { if (this.stream) this.out = this.ctx.destination; }
     const t0 = this.ctx.currentTime + 0.3;
     this.t0 = t0;
     if (this.plan.settings.bell) this.play(bell(), t0);
@@ -111,8 +137,8 @@ export class Player {
     return cur ? cur.ev : this.timeline[0]?.ev;
   }
 
-  pause() { return this.ctx.suspend(); }
-  resume() { return this.ctx.resume(); }
+  pause() { if (!this.stream) this.el.pause(); return this.ctx.suspend(); }
+  resume() { if (!this.stream) this.el.play().catch(() => {}); return this.ctx.resume(); }
   get paused() { return this.ctx.state === 'suspended'; }
 
   // Jump to bridge + metta + closing from wherever we are.

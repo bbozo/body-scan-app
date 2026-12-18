@@ -1,12 +1,12 @@
-import { DEFAULTS, build, fmt, chaptersText, clipsNeeded } from './engine.js';
+import { DEFAULTS, REMINDER_STOPS, reminderMin, build, fmt, chaptersText, clipsNeeded } from './engine.js';
 import { loadClips, Player, renderChunks, SR } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'bodyscan.settings', PKEY = 'bodyscan.presets';
 const BUILTIN = [
-  { name: 'Morning 20', s: { target: 20, detail: 'simple', passes: 1, reminders: 'normal', breathMin: 2 } },
-  { name: 'Classic hour', s: { target: 0, pauseScale: 1, detail: 'detailed', passes: 1, reminders: 'normal', breathMin: 4 } },
-  { name: 'Long sitting', s: { target: 0, pauseScale: 1, detail: 'detailed', passes: 2, reminders: 'rare', breathMin: 5 } },
+  { name: 'Morning 20', s: { target: 20, detail: 'simple', passes: 1, reminders: 6, breathMin: 2 } },
+  { name: 'Classic hour', s: { target: 0, pauseScale: 1, detail: 'detailed', passes: 1, reminders: 6, breathMin: 4 } },
+  { name: 'Long sitting', s: { target: 0, pauseScale: 1, detail: 'detailed', passes: 2, reminders: 12, breathMin: 5 } },
 ];
 
 let data, settings, plan, player;
@@ -22,6 +22,7 @@ async function init() {
 
 function bind() {
   $('pauseScale').addEventListener('input', (e) => { settings.pauseScale = +e.target.value; settings.target = 0; update(); });
+  $('reminders').addEventListener('input', (e) => { settings.reminders = REMINDER_STOPS[+e.target.value]; update(); });
   $('breathMin').addEventListener('input', (e) => { settings.breathMin = +e.target.value; update(); });
   $('target').addEventListener('change', (e) => { settings.target = +e.target.value; update(); });
   $('bell').addEventListener('change', (e) => { settings.bell = e.target.checked; update(); });
@@ -52,6 +53,10 @@ function update() {
   $('pauseScale').value = s.pauseScale;
   $('pauseOut').textContent = `${s.pauseScale.toFixed(2)}×`;
   $('pauseRow').style.opacity = settings.target ? 0.5 : 1;
+  const rem = reminderMin(s.reminders);
+  const stop = REMINDER_STOPS.reduce((b, m, i) => (Math.abs(m - rem) < Math.abs(REMINDER_STOPS[b] - rem) ? i : b), 0);
+  $('reminders').value = stop;
+  $('remindersOut').textContent = rem ? `every ~${rem} min` : "off";
   $('breathMin').value = s.breathMin;
   $('breathOut').textContent = `${s.breathMin} min`;
   $('target').value = String(settings.target || 0);

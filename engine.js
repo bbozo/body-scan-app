@@ -5,7 +5,7 @@ export const DEFAULTS = {
   pauseScale: 1,        // 0.5 .. 2
   detail: 'detailed',   // 'detailed' | 'simple'
   passes: 1,            // 1 .. 3
-  reminders: 'normal',  // 'off' | 'rare' | 'normal' | 'often'
+  reminders: 6,         // a reminder to come back about every N minutes; 0 = off
   breathMin: 4,         // 1 .. 10
   target: 0,            // minutes, 0 = off
   bell: true,
@@ -15,7 +15,10 @@ const REGION_LABEL = {
   'left leg': 'Left foot and leg', 'right leg': 'Right foot and leg', torso: 'Torso',
   arms: 'Arms and hands', head: 'Neck, face and head',
 };
-const SIMPLE_EVERY = { off: Infinity, rare: 8, normal: 4, often: 2 };
+// Slider stops, left to right: off, then a reminder about every N minutes.
+export const REMINDER_STOPS = [0, 20, 15, 12, 10, 8, 6, 5, 4, 3, 2];
+const OLD_REMINDERS = { off: 0, rare: 12, normal: 6, often: 3 };
+export const reminderMin = (r) => (typeof r === 'string' ? OLD_REMINDERS[r] ?? 6 : +r || 0);
 export const BELL_SEC = 7;
 const GAP_AFTER_BELL = 4;
 
@@ -41,39 +44,25 @@ function sequence(data, s, nextReminder) {
     push(step, { sec: 'opening', chapter: items.length ? null : 'Opening', breath, scale: 'soft' });
   }
 
+  const clock = { since: 0 };  // body time since the last reminder, carried across sections
   for (let p = 1; p <= s.passes; p++) {
     for (const dir of ['up', 'down']) {
       const body = steps.filter((x) => x.sec === dir && x.pass_ === p);
       const label = (r) => `${s.passes > 1 ? `Pass ${p} ${dir}` : (dir === "up" ? "Up" : "Down")}: ${REGION_LABEL[r] || r}`;
+      let lines;
       if (s.detail === 'simple') {
         const intro = body.find((x) => x.kind === 'intro');
-        push(intro, { chapter: s.passes > 1 ? `Pass ${p} ${dir}` : (dir === 'up' ? 'Up the body' : 'Down the body'), scale: 'body' });
-        const lines = dir === 'up' ? data.simple.up : data.simple.down;
-        const every = SIMPLE_EVERY[s.reminders];
-        lines.forEach((ln, j) => {
-          push(ln, { sec: dir, pass_: p, scale: 'body', kind: 'instruction' });
-          if ((j + 1) % every === 0 && j < lines.length - 1) {
-            push(nextReminder(), { sec: dir, pass_: p, kind: 'reminder', scale: 'body' });
-          }
-        });
+        lines = [{ ...intro, chapter: s.passes > 1 ? `Pass ${p} ${dir}` : (dir === 'up' ? 'Up the body' : 'Down the body') },
+          ...(dir === 'up' ? data.simple.up : data.simple.down).map((ln) => ({ ...ln, kind: 'instruction', region: null }))];
       } else {
         let lastRegion = null;
-        body.forEach((st) => {
-          if (st.kind === 'reminder') {
-            if (s.reminders === 'off') return;
-            if (s.reminders === 'rare' && st.prio !== 1) return;
-          }
-          const newRegion = st.region !== lastRegion;
-          if (newRegion && lastRegion && s.reminders === 'often') {
-            const prev = items[items.length - 1];
-            if (prev && prev.kind !== 'reminder') {
-              push(nextReminder(), { sec: dir, pass_: p, kind: 'reminder', scale: 'body' });
-            }
-          }
-          push(st, { chapter: newRegion ? label(st.region) : null, scale: 'body' });
+        lines = body.map((st) => {
+          const chapter = st.region !== lastRegion ? label(st.region) : null;
           lastRegion = st.region;
+          return { ...st, chapter };
         });
       }
+      placeReminders(lines, s, nextReminder, clock).forEach((st) => push(st, { sec: dir, pass_: p, scale: 'body' }));
     }
     steps.filter((x) => x.sec === 'metta' && x.pass_ === p).forEach((st, j) =>
       push(st, { chapter: j === 0 ? (s.passes > 1 ? `Metta, pass ${p}` : 'Metta') : null, scale: 'soft' }));
@@ -82,6 +71,30 @@ function sequence(data, s, nextReminder) {
   steps.filter((x) => x.sec === 'closing').forEach((st, j) =>
     push(st, { chapter: j === 0 ? 'Closing' : null, scale: 'soft' }));
   return items;
+}
+
+// Keep the script's own reminders and add ones from the pool so that one
+// comes about every `reminders` minutes (timed with the current pauses).
+// A pool reminder goes in early at a region change, so it lands between
+// body parts where it can.
+function placeReminders(lines, s, nextReminder, clock) {
+  const gap = reminderMin(s.reminders) * 60 || Infinity;
+  const est = (x) => x.dur + Math.max(3, x.pause * s.pauseScale);
+  const out = [];
+  let { since } = clock, chapter = null;
+  lines.forEach((st) => {
+    if (st.kind === 'reminder' && since < gap * 0.6) { chapter = chapter || st.chapter; return; }
+    if (chapter) { st = { ...st, chapter }; chapter = null; }
+    if (st.kind === 'reminder') { out.push(st); since = 0; return; }
+    const prev = out[out.length - 1];
+    const due = since + est(st) / 2 >= gap || (st.chapter && since >= gap * 0.7);
+    if (due && prev && prev.kind !== 'reminder') {
+      out.push({ ...nextReminder(), kind: 'reminder' }); since = 0;
+    }
+    out.push(st); since += est(st);
+  });
+  clock.since = since;
+  return out;
 }
 
 // Assign pause lengths and start times.

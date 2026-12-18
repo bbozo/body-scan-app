@@ -49,12 +49,10 @@
         <button value="1">1</button><button value="2">2</button><button value="3">3</button>
       </div>
     </div>
-    <div class="row">
-      <span>Reminders to come back</span>
-      <div class="seg" data-key="reminders">
-        <button value="off">Off</button><button value="rare">Rare</button><button value="normal">Normal</button><button value="often">Often</button>
-      </div>
-    </div>
+    <label class="row">
+      <span>Reminders to come back <output id="remindersOut"></output></span>
+      <input id="reminders" type="range" min="0" max="10" step="1">
+    </label>
     <label class="row">
       <span>Breath at start <output id="breathOut"></output></span>
       <input id="breathMin" type="range" min="1" max="10" step="1">

@@ -67,7 +67,7 @@ function update() {
   let note = '';
   if (settings.target) {
     const off = Math.round(plan.total / 60) - settings.target;
-    if (off > 1) note = `Shortest possible with these settings is ${Math.round(plan.total / 60)} min. Try Simple detail or fewer passes.`;
+    if (off > 1) note = `Shortest possible with these settings is ${Math.round(plan.total / 60)} min. Try less body detail or fewer passes.`;
     else if (off < -1) note = `Longest possible with these settings is ${Math.round(plan.total / 60)} min. Try more passes.`;
     else note = `Pauses set to ${s.pauseScale.toFixed(2)}× to fit.`;
   }

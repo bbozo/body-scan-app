@@ -3,7 +3,7 @@
 
 export const DEFAULTS = {
   pauseScale: 1,        // 0.5 .. 2
-  detail: 'detailed',   // 'detailed' | 'simple'
+  detail: 'detailed',   // 'detailed' | 'intermediate' | 'simple'
   passes: 1,            // 1 .. 3
   reminders: 6,         // a reminder to come back about every N minutes; 0 = off
   breathMin: 4,         // 1 .. 10
@@ -54,6 +54,15 @@ function sequence(data, s, nextReminder) {
         const intro = body.find((x) => x.kind === 'intro');
         lines = [{ ...intro, chapter: s.passes > 1 ? `Pass ${p} ${dir}` : (dir === 'up' ? 'Up the body' : 'Down the body') },
           ...(dir === 'up' ? data.simple.up : data.simple.down).map((ln) => ({ ...ln, kind: 'instruction', region: null }))];
+      } else if (s.detail === 'intermediate') {
+        const intro = body.find((x) => x.kind === 'intro');
+        let lastRegion = intro.region;
+        lines = [{ ...intro, chapter: label(intro.region) },
+          ...(dir === 'up' ? data.intermediate.up : data.intermediate.down).map((ln) => {
+            const chapter = ln.region !== lastRegion ? label(ln.region) : null;
+            lastRegion = ln.region;
+            return { ...ln, kind: 'instruction', chapter };
+          })];
       } else {
         let lastRegion = null;
         lines = body.map((st) => {

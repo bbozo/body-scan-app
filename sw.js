@@ -1,5 +1,5 @@
 // Cache-first for clips (named by text hash; bump CLIPS when the voice changes), network-first for the app shell.
-const SHELL = 'shell-v6', CLIPS = 'clips-v3';
+const SHELL = 'shell-v7', CLIPS = 'clips-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'engine.js', 'audio.js', 'mp3-worker.js', 'lame.min.js', 'session.json', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
